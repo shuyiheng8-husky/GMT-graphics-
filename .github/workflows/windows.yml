@@ -1,0 +1,59 @@
+name: GMT Studio Windows x64
+on:
+  push:
+    branches: [main]
+    paths: ["*.py", "packaging/**", "tests/**", "*.json", "static/**", "sample/**", ".github/workflows/windows.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: windows-2022
+    timeout-minutes: 65
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch pinned offline GMT 6.7.0 runtime
+        uses: actions/checkout@v4
+        with:
+          repository: shuyiheng8-husky/GMT-graphics
+          ref: 0c9dfeaca3824d7ee13a944bb5359d714524f469
+          path: vendor
+          sparse-checkout: gmt
+          persist-credentials: false
+      - run: Move-Item vendor/gmt gmt
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install PyInstaller PyQt5 Pillow pypdf
+      - name: Build and extract verified archive
+        run: python packaging/windows.py build
+      - name: Run desktop on unpacked EXE
+        run: python packaging/windows.py ui
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Studio-GUI
+          path: artifacts/unpacked/work/studio-checks/
+      - name: Run all 316 reference cases on unpacked EXE
+        if: always() && hashFiles('artifacts/windows.json') != ''
+        run: python packaging/windows.py census
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Studio-checks
+          path: |
+            artifacts/windows.json
+            artifacts/unpacked/work/census.log
+            artifacts/unpacked/work/census316/census316.json
+            artifacts/unpacked/work/census316/*.csv
+            artifacts/unpacked/work/census316/cases/*/log.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Studio-Windows
+          path: artifacts/GMT-Studio-Windows.zip
+          compression-level: 0
+          if-no-files-found: error
