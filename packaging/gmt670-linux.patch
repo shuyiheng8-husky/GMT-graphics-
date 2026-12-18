@@ -1,0 +1,10 @@
+--- a/src/mgd77/mgd77.c
++++ b/src/mgd77/mgd77.c
+@@ -2875,6 +2875,7 @@
+ 		case MGD77_FORMAT_TBL:
+ 			if (!F->fp) return (MGD77_NO_ERROR);	/* No file open */
+ 			error = fclose (F->fp);
++			F->fp = NULL; /* A second cleanup must not close the same stream. */
+ 			break;
+ 		case MGD77_FORMAT_CDF:	/* netCDF file is accessed by ID*/
+ 			MGD77_nc_status (GMT, gmt_nc_close (GMT, F->nc_id));

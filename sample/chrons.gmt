@@ -1,0 +1,8 @@
+# @VGMT1.0 @GPOINT
+# @NChron|Side|Plate|Ref|Id|Source
+# @Tstring|string|string|string|string|string
+# FEATURE_DATA
+# @DC1n|o|PAC|example|1|synthetic
+150 20
+# @DC2n|o|PAC|example|2|synthetic
+151 21
