@@ -90,8 +90,11 @@ def previous(steps,m,k):
         if t=="intensity" and s['module']=="grdgradient":yield s
         elif t and t==kind(s) and not (t=='grid' and s["module"]=='grdgradient'):yield s
 
-def add_step(doc,m):
-    steps=doc["steps"]
+def add_step(doc,m,at=None):
+    items=doc["steps"]
+    if at is None:at=len(items)
+    if not 0<=at<=len(items):raise IndexError(at)
+    steps=items[:at]
     s=step(m,**DEFAULTS.get(m,{}));v=s['values']
     first=not any(x["enabled"] and x["module"] in PLOTS for x in steps)
     if m in ('coast','grdimage','basemap','plot','meca','grdcontour','text','grdview') and first:
@@ -105,9 +108,14 @@ def add_step(doc,m):
         if m in ("makecpt","project") and k=="table_path":continue
         src=next(previous(steps,m,k),None)
         if src:v[k]=ref(src)
+        elif k=='infile_path' and m=='grdcontour':
+            # Overlay the displayed image by default. An explicit file choice overrides it.
+            grid=next((t['values'].get(k) for t in reversed(steps) if t['enabled'] and
+                       t['module']=='grdimage' and t['values'].get(k)),None)
+            if grid:v[k]=grid
     if '-C' in v and m=="meca":v.pop('-G',None)
-    steps.append(s)
-    doc["selected"]=len(steps)-1
+    items.insert(at,s)
+    doc["selected"]=at
     return s
 
 def flags(m):

@@ -5,13 +5,14 @@ from pathlib import Path
 from copy import deepcopy
 from functools import partial
 from PyQt5.QtWidgets import *
-from PyQt5.QtCore import Qt,QStandardPaths,QTimer,QThread,QSize,QUrl
+from PyQt5.QtCore import Qt,QStandardPaths,QTimer,QThread,QSize,QUrl,QPoint
 from PyQt5.QtGui import QFont,QKeySequence,QIcon,QDesktopServices,QPixmap,QColor,QImageReader
 import studio as st
-from widgets import (label,btn,box,layout,rule,row,scroll,Field,Canvas,Block,Browser,NoWheel,
+from widgets import (label,btn,box,layout,rule,row,scroll,Field,Canvas,TipController,Browser,NoWheel,
                      STYLE,glyph,opt_label,helphtml)
 from studio import ROOT, MODULES,LABELS,sem
-APP_VERSION="1.0"
+from blocks import Assembly
+APP_VERSION="1.1"
 def msg(parent,title,body):
     a=QMessageBox(QMessageBox.Information,title,'',parent=parent)
     a.setTextFormat(Qt.PlainText);a.setText(str(body));a.exec_()
@@ -101,19 +102,21 @@ class Studio(QMainWindow):
         self.split=QSplitter(Qt.Horizontal);self.split.setHandleWidth(2);self.split.setChildrenCollapsible(False);root.addWidget(self.split,1)
         left=box('left');self.split.addWidget(left);left.setMinimumWidth(375);left.setMaximumWidth(600);ll=layout(left,True,0,0)
         header=row(ll,(15,10,13,8),6)
-        header.addWidget(label('绘图模块','title'));header.addStretch()
+        header.addWidget(label('积木编程','title'));header.addStretch()
         self.undoBtn=btn('撤销',self.back,'plain','Ctrl+Z');self.redoBtn=btn('重做',self.forward,'plain','Ctrl+Y')
         header.addWidget(self.undoBtn);header.addWidget(self.redoBtn)
         self.addBtn=btn("＋ 添加模块",self.choose,"accent","搜索全部 158 个 GMT 模块  Ctrl+K");header.addWidget(self.addBtn)
-        self.blocks=scroll(ll);ll.setStretch(ll.count()-1,0)
-        bar=row(ll,(9,3,9,6),3);self.groupbar=bar.parentWidget()
-        for title,fn in [('↑ 前移',lambda:self.move_by(-1)),('↓ 后移',lambda:self.move_by(1)),('复制',self.duplicate),('停用',self.toggle),('删除',self.delete)]:
-            b=btn(title,fn,'plain');bar.addWidget(b)
-        self.toggleBtn=bar.itemAt(3).widget();bar.addStretch()
-        rule(ll)
-        hd=row(ll,(15,9,12,5),4);self.act=label('','head');hd.addWidget(self.act,1)
+        self.tips=TipController(self)
+        self.panes=QSplitter(Qt.Vertical);self.panes.setHandleWidth(5);self.panes.setChildrenCollapsible(False)
+        ll.addWidget(self.panes,1)
+        self.assembly=Assembly(self)
+        self.panes.addWidget(self.assembly);self.blocks=self.assembly.view
+        options=box();options.setMinimumHeight(185);self.panes.addWidget(options)
+        ol=layout(options,True,0,0)
+        hd=row(ol,(15,7,12,5),4);self.act=label('','head');hd.addWidget(self.act,1)
         self.more=btn("更多参数",self.toggle_more,'plain');hd.addWidget(self.more)
-        self.form=scroll(ll)
+        self.form=scroll(ol)
+        self.panes.setSizes([280,408])
         self.right=box();self.split.addWidget(self.right);rl=layout(self.right,True,0,0)
         toolbar=row(rl,(15,4,12,4),4);self.tab=QTabBar();self.tab.setDrawBase(False)
         for s in ("图像","数据","日志"):self.tab.addTab(s)
@@ -148,7 +151,7 @@ class Studio(QMainWindow):
         rule(root)
         stat=row(root,(15,5,15,5));self.filename=label('','sub');stat.addWidget(self.filename);stat.addStretch()
         self.status=label("","ok");stat.addWidget(self.status)
-        self.split.setSizes([420,1010]);self.split.setStretchFactor(0,0);self.split.setStretchFactor(1,1)
+        self.split.setSizes([446,984]);self.split.setStretchFactor(0,0);self.split.setStretchFactor(1,1)
         self.help=QTextBrowser();self.help.setWindowFlags(Qt.Tool);self.help.setWindowTitle("参数说明  ·  GMT Studio")
         self.help.resize(485,535);self.help.setStyleSheet("padding:16px;color:#203950;background:white;font-size:15px")
         for seq,fn in [('Ctrl+O',self.open_file),('Ctrl+N',lambda:self.use_template(6)),('Ctrl+S',self.save),('Ctrl+Shift+S',lambda:self.save(True)),
@@ -165,40 +168,40 @@ class Studio(QMainWindow):
         self.sets.setText(f"方案库  {len(self.saved())}")
         self.stopBtn.setEnabled(bool(self.worker or self.pending));self.undoBtn.setEnabled(bool(self.undo));self.redoBtn.setEnabled(bool(self.redo))
         self.filename.setText(('●  ' if self.dirty else '')+self.doc['name']+f'   /   {len(self.doc["steps"])} 个模块')
+        if self.draft:self.assembly.cancel();self.tips.dismiss()
         self.split.widget(0).setEnabled(not self.draft);self.dpi.setEnabled(not self.draft)
         self.runbutton.setText("运行代码" if self.draft else "运行")
     def showhelp(self,m,k):
-        self.help.setHtml(helphtml(m,k));self.help.show();self.help.raise_()
+        self.tips.dismiss()
+        self.help.setHtml(helphtml(m,k))
+        self.help.setWindowTitle(f"{LABELS[m]}   {k if k.startswith('-') else ''}   ·   参数说明")
+        point=self.form.mapToGlobal(self.form.rect().topRight())+QPoint(7,0)
+        area=self.screen().availableGeometry()
+        self.help.move(max(area.left(),min(area.right()-self.help.width(),point.x())),
+                       max(area.top()+36,min(point.y(),area.bottom()-self.help.height()-12)))
+        self.help.show();self.help.raise_()
     def guide(self):
-        self.help.setHtml("""<h2>从一个方块开始</h2>
-        <p>点左上方“新建 / 示例”选择工程。点击方块修改常用参数。底图在前，符号、注记和色标放在后面。用前移或后移调整顺序。</p>
-        <p>右击参数查说明。点输入框旁的 … 选择文件、前一步结果或预设。选项值只填字母后的部分。取消勾选即可关闭。点“更多参数”按名称或 -T 搜索，区分大小写。</p>
+        self.tips.dismiss()
+        self.help.setWindowTitle('使用帮助  ·  GMT Studio')
+        self.help.setHtml("""<h2>拼出第一张图</h2>
+        <p>从左侧库把积木拖到右边的拼接区。绿色轮廓指示插入位置，松开即可拼上。单击库里的积木也能追加。按住积木上下拖动可换顺序，拖到上下边缘可以滚动。松在区外或按 Esc 取消，Ctrl+Z 撤销。点击积木调参数，右击或点右侧三点可以复制、停用或移除。</p>
+        <p>在参数名、选项字母或输入框上停留，直接看作用和填法。右击或按 F1 看完整示例。点输入框旁的 … 选择文件、前一步结果或预设。选项值只填字母后的部分。取消勾选即可关闭。点“更多参数”按名称或 -T 搜索，区分大小写。</p>
         <p>打开即时预览，停止输入片刻后自动重绘。运行时旧图仅供参考。需要明确确认的操作或外部工程，请先检查参数再点运行。滚轮缩放，按住拖动，双击适应。</p>
-        <h3>编辑代码</h3><p>点击右下方“代码预览”，直接编辑 GMT 命令。按 Ctrl+Enter 应用并运行，方块会同步更新。每行一条命令。可以写 &gt; result.txt，不运行管道或其他 Shell 命令。不能无损拆分的命令保留在方块的原始参数框中。</p>
+        <h3>编辑代码</h3><p>点击右下方“代码预览”，直接编辑 GMT 命令。按 Ctrl+Enter 应用并运行，积木会同步更新。每行一条命令。可以写 &gt; result.txt，不运行管道或其他 Shell 命令。不能无损拆分的命令保留在积木的原始参数框中。</p>
         <h3>保存与导出</h3><p>Ctrl+S 保存工程。Ctrl+Shift+S 另存。选定分辨率并预览后，点“保留方案”。可从方案库勾选多组一起导出。外部输入按路径引用，移动文件后需要重新选择。</p>
         <p>只运行来源可信的工程。batch、movie 等模块会运行脚本，修改数据前请备份。地震示例为合成数据。详细结果见日志。</p>""")
         self.help.show();self.help.raise_()
     def current(self):
         return self.doc["steps"][self.doc["selected"]] if self.doc['steps'] else None
     def build(self):
-        steps=self.doc["steps"];index=self.doc['selected'];self.tiles=[]
-        container=box();g=QGridLayout(container);g.setContentsMargins(14,2,14,3);g.setSpacing(7)
-        for k in range(3):g.setColumnStretch(k,1)
-        for i,s in enumerate(steps):
-            b=Block(s,i+1,i==index);b.clicked.connect(partial(self.select,i));self.tiles.append(b)
-            b.setContextMenuPolicy(Qt.CustomContextMenu);b.customContextMenuRequested.connect(partial(self.blockmenu,i,b))
-            g.addWidget(b,i//3,i%3)
-        if not steps:
-            b=btn("＋　选择第一个模块",self.choose,'plain');b.setFixedHeight(69);g.addWidget(b,0,0,1,3)
-        self.blocks.setFixedHeight(85 if len(steps)<=3 else 171)
-        self.blocks.setWidget(container);self.groupbar.setVisible(bool(steps))
-        if steps:QTimer.singleShot(0,self.scroll_current)
+        self.tiles=self.assembly.rebuild()
+        if self.tiles:QTimer.singleShot(0,self.scroll_current)
         self.render_fields();self.update_actions()
     def blockmenu(self,i,b,pos):
-        self.select(i);menu=QMenu(self)
+        self.select(i);menu=QMenu(self);menu.setAttribute(Qt.WA_DeleteOnClose)
         for text,callback in [('前移',lambda:self.move_by(-1)),('后移',lambda:self.move_by(1)),('复制',self.duplicate),('启用 / 停用',self.toggle),('删除',self.delete)]:
             menu.addAction(text,callback)
-        menu.exec_(b.mapToGlobal(pos))
+        menu.popup(b.mapToGlobal(pos))
     def scroll_current(self):
         if self.tiles:self.blocks.ensureWidgetVisible(self.tiles[self.doc['selected']],0,3)
     def select(self,i,*a):
@@ -210,11 +213,28 @@ class Studio(QMainWindow):
         dialog=Browser(self)
         if dialog.exec_():self.add(dialog.choice)
     def add(self,m):
-        st.add_step(self.doc,m);self.extra=False;self.structure()
+        self.insert_piece(m,len(self.doc['steps']))
+    def insert_piece(self,m,at):
+        # Pick defaults and upstream data from earlier pieces only.
+        if self.draft:return
+        st.add_step(self.doc,m,at)
+        self.extra=False;self.structure()
+    def relocate(self,old,at):
+        items=self.doc['steps']
+        if self.draft or old==at or not 0<=at<len(items):return
+        order=items.copy()
+        order.insert(at,order.pop(old))
+        # A producer must precede its consumers. Keep links by ID, never by index.
+        moved=items[old]
+        crossed=items[at:old] if at<old else items[old+1:at+1]
+        for other in crossed:
+            producer,consumer=(other,moved) if at<old else (moved,other)
+            if st.ref(producer) in consumer['values'].values():
+                self.status.setText(f"未移动　·　{LABELS[consumer['module']]} 要用到 {LABELS[producer['module']]} 的结果")
+                return
+        self.doc['steps']=order;self.doc['selected']=at;self.extra=False;self.structure()
     def move_by(self,delta):
-        i=self.doc['selected'];lst=self.doc['steps']
-        if 0<=i+delta<len(lst):
-            lst.insert(i+delta,lst.pop(i));self.doc['selected']+=delta;self.structure()
+        old=self.doc['selected'];self.relocate(old,old+delta)
     def duplicate(self):
         if not self.current() or self.draft:return
         item=deepcopy(self.current());item['id']=st.uid();item.pop('stdout',None);self.doc['selected']+=1
@@ -227,20 +247,25 @@ class Studio(QMainWindow):
         self.changed(True);self.build()
     def toggle_more(self):self.extra=not self.extra;self.render_fields()
     def render_fields(self):
+        self.tips.dismiss()
         container=box('form');l=layout(container,True,(15,5,14,13),8);s=self.current();self.fields={}
         self.more.setVisible(bool(s))
         if not s:
             self.act.setText("从示例开始")
             for i,d in enumerate(st.templates()[:-1]):l.addWidget(btn(d['name'],partial(self.use_template,i),'choice'))
             l.addStretch();self.form.setWidget(container);return
-        m=s['module'];self.act.setText(LABELS[m]+'   ·   '+m);self.toggleBtn.setText('停用' if s['enabled'] else '启用')
+        m=s['module'];self.act.setText(LABELS[m]+'   ·   '+m)
         self.more.setText("返回常用" if self.extra else "更多参数  ›")
         self.more.setVisible(not s['manual'])
         first=not any(x['enabled'] and x['module'] in st.PLOTS for x in self.doc['steps'][:self.doc['selected']])
         def add(k):
             w=Field(self,s,k);self.fields[k]=w;l.addWidget(w)
         def input_field(k,title,hint):
-            l.addWidget(label(title,'sub'));e=QLineEdit(s[k]);e.setPlaceholderText(hint)
+            name=label(title,'sub');l.addWidget(name);e=QLineEdit(s[k]);e.setPlaceholderText(hint)
+            for obj in (name,e):
+                self.tips.attach(obj,e,m,k)
+                obj.setContextMenuPolicy(Qt.CustomContextMenu)
+                obj.customContextMenuRequested.connect(lambda pos:self.showhelp(m,k))
             def change(t):s[k]=t;self.changed()
             e.textEdited.connect(change);l.addWidget(e)
         if s['manual']:
@@ -273,7 +298,7 @@ class Studio(QMainWindow):
             extras=[k for k in s['values'] if k.startswith('-') and k not in self.fields]
             if extras:
                 link=btn("其他已启用选项　"+'  '.join(extras[:7]),self.toggle_more,'plain');l.addWidget(link)
-            note={"grdimage":"选色带或改变光照，查看地形起伏。右击任意参数可查看说明。","meca":"七列示例依次为经度、纬度、深度、走向、倾角、滑动角和震级。-T 只画节面，-t 设置透明度。",
+            note={"grdimage":"选色带或改变光照，查看地形起伏。悬停看用途，右击看填法与示例。","meca":"七列示例依次为经度、纬度、深度、走向、倾角、滑动角和震级。-T 只画节面，-t 设置透明度。",
                   "project":"已设起点、终点和间距时，可直接沿测线生成采样点。","colorbar":"色标沿用前一图层的色带。刻度和单位应与数据列一致。",
                   "coast":"分辨率从粗到细为 c、l、i、h、f。使用 a 可按图幅自动选择。"}.get(m,sem.module_help(m)['brief'])
             tip=label(note,'sub');tip.setWordWrap(True);l.addWidget(tip)
@@ -495,6 +520,7 @@ class Studio(QMainWindow):
         except Exception as e:msg(self,"导出失败",e)
     def closeEvent(self,e):
         if not self.closing and not self.confirm_leave():e.ignore();return
+        self.assembly.cancel();self.tips.dismiss()
         self.closing=True;self.timer.stop();self.codesync.stop()
         if self.worker:self.worker.cancel.set();e.ignore();return
         self.help.close()

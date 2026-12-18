@@ -1,6 +1,6 @@
 """Compact editing widgets and the module browser."""
 from PyQt5.QtWidgets import *
-from PyQt5.QtCore import Qt, QSize, QEvent, QTimer, pyqtSignal, QPoint
+from PyQt5.QtCore import Qt, QSize, QEvent, QTimer, pyqtSignal, QPoint, QObject
 from PyQt5.QtGui import QColor,QPainter,QPixmap,QIcon,QFont,QBrush,QPen,QImage
 import re,html
 from pathlib import Path
@@ -131,11 +131,111 @@ def opt_label(m,f):
     raw=e.get('title') or re.split('[，。；：]',e.get('zh',''))[0]
     return raw[:14] or '参数'
 
+SPECIAL = {
+    'comp2_path':('第二分量','给出向量场的另一分量。两张网格的范围、间距和配准方式需要匹配。','点击“…”选择第二张网格。默认输入两个直角分量，使用极坐标模式时请核对方向约定。','第二张网格可使用 north.nc。'),
+    'extra':('附加参数','在此模块的已有选项后继续添加 GMT 选项，适用于需要重复指定的参数。','写出完整选项及参数。多个选项用空格分隔，含空格的内容用引号括起。','如底图边框附加 -BWSne。'),
+    'before':('位置参数或子命令','这些内容排在模块名之后、其他选项之前。部分模块用子命令指定操作。','只填模块需要的位置参数，不要重复输入 gmt 和模块名。','例如 subplot 开始一行两列布局时填 begin 1x2。'),
+    'raw':('原始参数','保留该条命令中的参数顺序，适合有重复选项或表达式的命令。','从模块名之后开始填写，每个参数之间用空格分隔。也可以展开代码预览编辑。','例如 gmtmath 计算 2 加 3 时填 -Q 2 3 ADD =。')
+}
+
+def help_entry(m,k):
+    if k in SPECIAL:
+        title,zh,fill,example=SPECIAL[k]
+        return title,dict(zh=zh,fill=fill,example=example)
+    if k.startswith('-'):
+        return opt_label(m,k[1:]),sem.param_help(m,k[1:]) or {}
+    return pos_title(m,k),sem.positional_help(m,k.removesuffix('_path')) or {}
+
+
+def brief(m,k):
+    title,e=help_entry(m,k)
+    def short(value,n=100):
+        value=str(value).replace('\n',' ').strip()
+        if len(value)>n:
+            cut=value.rfind('。',0,n)
+            value=value[:cut+1] if cut>16 else value[:n]+'…'
+        return html.escape(value)
+    flag='  '+k if k.startswith('-') else ''
+    body='<b style="color:#8fe7d4">'+html.escape(title+flag)+'</b>　'+html.escape(m)
+    body+='<br>'+short(e.get('zh',''))
+    if e.get('fill'):body+='<br><span style="color:#c7e5f5">'+short(e['fill'],84)+'</span>'
+    return body+'<br><span style="color:#a8c4d5;font-size:12px">右击或按 F1 查看完整说明</span>'
+
+
+class TipController(QObject):
+    """A single delayed, non-interactive hint anchored to the parameter row."""
+    def __init__(self,main):
+        super().__init__(main)
+        self.main=main
+        self.anchor=None
+        self.tip=QLabel(main)
+        self.tip.setTextFormat(Qt.RichText)
+        self.tip.setWordWrap(True)
+        self.tip.setStyleSheet('QLabel{background:#163447;color:#ffffff;border:1px solid #244a60;border-radius:7px;padding:10px;font-size:14px}')
+        self.tip.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.tip.hide()
+        self.delay=QTimer(self)
+        self.delay.setSingleShot(True)
+        self.delay.timeout.connect(self.show_tip)
+        self.timeout=QTimer(self)
+        self.timeout.setSingleShot(True)
+        self.timeout.timeout.connect(self.dismiss)
+        main.installEventFilter(self)
+
+    def attach(self,w,anchor,m,k):
+        w._param=(anchor,m,k)
+        w.installEventFilter(self)
+        w.setAccessibleDescription(str(help_entry(m,k)[1].get('zh','')))
+
+    def dismiss(self):
+        self.delay.stop()
+        self.timeout.stop()
+        self.tip.hide()
+        self.anchor=None
+
+    def show_tip(self):
+        if self.anchor is None or self.main.draft or self.main.assembly.dragging:return
+        try:
+            if not self.anchor.isVisible():return
+            top=self.anchor.mapTo(self.main,QPoint(0,0))
+        except RuntimeError:
+            self.dismiss()
+            return
+        width=min(369,self.main.form.viewport().width()-12)
+        self.tip.setFixedWidth(max(width,230))
+        self.tip.setText(brief(self.m,self.k))
+        self.tip.setFixedHeight(self.tip.heightForWidth(self.tip.width())+4)
+        y=top.y()+self.anchor.height()+4
+        if y+self.tip.height()>self.main.height()-10:
+            y=top.y()-self.tip.height()-4
+        self.tip.move(max(8,top.x()),max(8,y))
+        self.tip.raise_()
+        self.tip.show()
+        self.timeout.start(12000)
+
+    def eventFilter(self,w,event):
+        t=event.type()
+        if w is self.main:
+            if t in (QEvent.WindowDeactivate,QEvent.Resize,QEvent.Hide):self.dismiss()
+            return False
+        if t==QEvent.ToolTip:
+            return True
+        if t==QEvent.Enter:
+            a,m,k=w._param
+            if a is not self.anchor:
+                self.dismiss()
+                self.anchor,self.m,self.k=a,m,k
+                self.delay.start(370)
+        elif t in (QEvent.MouseButtonPress,QEvent.KeyPress,QEvent.Wheel,QEvent.Hide,QEvent.Leave):
+            if self.anchor is not None and w._param[0] is self.anchor:self.dismiss()
+            if t==QEvent.KeyPress and event.key()==Qt.Key_F1:
+                self.main.showhelp(*w._param[1:])
+                return True
+        return False
+
+
 def helphtml(m,k):
-    if k.startswith('-'):e=sem.param_help(m,k[1:]) or {};title=opt_label(m,k[1:])
-    else:
-        e=sem.positional_help(m,k.removesuffix('_path')) or {}
-        title=pos_title(m,k)
+    title,e=help_entry(m,k)
     head=html.escape(f"{LABELS[m]}　{m}   {k if k.startswith('-') else ''}")
     text=[f'<span style="color:#537285">{head}</span><h2 style="color:#076b62">{html.escape(title)}</h2>']
     for key,name in [('zh','作用与影响'),('fill','怎么填'),('example','示例'),('unit','单位'),('range','范围'),('unset','关闭时'),('depends','相关条件'),('errors','注意事项'),('syntax','GMT 写法')]:
@@ -225,7 +325,7 @@ class Field(QWidget):
     """One row is the single source of its switch, editable value, presets & help."""
     def __init__(self,owner,s,k):
         super().__init__();self.owner=owner;self.s=s;self.k=k;self.m=m=s['module'];self.value=s['values'].get(k,'');self.isopt=k.startswith('-')
-        e=sem.param_help(m,k[1:]) if self.isopt else sem.positional_help(m,k.removesuffix('_path'))
+        _,e=help_entry(m,k)
         e=e or {};self.entry=e;self.primary=k in s['values']
         head=layout(self,False,0,6);self.check=None;self.editor=None
         title=opt_label(m,k[1:]) if self.isopt else pos_title(m,k)
@@ -271,11 +371,7 @@ class Field(QWidget):
         for w in [self,*self.findChildren(QWidget)]:
             w.setContextMenuPolicy(Qt.CustomContextMenu)
             w.customContextMenuRequested.connect(self.showhelp)
-            w.installEventFilter(self)
-    def eventFilter(self,w,event):
-        if event.type()==QEvent.KeyPress and event.key()==Qt.Key_F1:
-            self.showhelp();return True
-        return False
+            self.owner.tips.attach(w,self,m,k)
     def showhelp(self,*a):self.owner.showhelp(self.m,self.k)
     def present(self):
         text=self.value
@@ -371,26 +467,3 @@ def glyph(m,size=32):
         for x,y in pts:p.drawEllipse(x-2,y-2,4,4)
     p.end();return pm
 
-class Block(QPushButton):
-    def __init__(self,s,num,chosen):
-        super().__init__();self.s=s;self.num=num;self.chosen=chosen
-        self.setFixedHeight(77);self.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Fixed)
-        self.setMinimumWidth(95)
-        self.setAccessibleName(str(num)+' '+LABELS[s['module']])
-        self.setCursor(Qt.PointingHandCursor)
-        self.setToolTip(LABELS[s['module']]+'　'+s['module']+'\n'+sem.module_help(s['module'])['brief']+'\n单击编辑，右击复制、停用或删除。')
-        self.iconpix=glyph(s['module'],25)
-    def paintEvent(self,event):
-        p=QPainter(self);p.setRenderHint(p.Antialiasing)
-        r=self.rect().adjusted(1,1,-2,-2);m=self.s['module'];on=self.s['enabled'];active=self.chosen
-        p.setBrush(QColor('#e4f6f2' if active else '#eef5fa' if self.underMouse() else '#f8fafc' if on else '#f2f3f4'))
-        p.setPen(QPen(QColor('#008477' if active else '#d6e0e7'),2 if active else 1))
-        p.drawRoundedRect(r,7,7)
-        if not on:p.setOpacity(.48)
-        p.drawPixmap(9,8,self.iconpix)
-        f=p.font();f.setPixelSize(11);f.setBold(False);p.setFont(f);p.setPen(QColor('#627e8b'))
-        p.drawText(r.adjusted(0,7,-9,0),Qt.AlignRight|Qt.AlignTop,f'{self.num:02d}' if on else '停用')
-        f.setPixelSize(14);f.setBold(True);p.setFont(f);p.setPen(QColor('#075b53' if active else '#19394e'))
-        p.drawText(10,33,r.width()-14,21,Qt.AlignVCenter,p.fontMetrics().elidedText(LABELS[m],Qt.ElideRight,r.width()-14))
-        f.setPixelSize(12);f.setBold(False);p.setFont(f);p.setPen(QColor('#497081'))
-        p.drawText(10,54,r.width()-13,17,Qt.AlignVCenter,m);p.end()

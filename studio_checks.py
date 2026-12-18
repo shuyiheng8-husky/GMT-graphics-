@@ -36,12 +36,83 @@ def check(app, Studio):
         win.resize(1390,875);win.show();settle()
         a=png();snap('studio')
         test('初次预览与图件',win.exportbtn.isEnabled() and len(win.tiles)==3,sha256=a,gmt=win.result.version)
-        win.tiles[1].click();test('点击海岸线方块',win.current()['module']=='coast' and '-W' in win.fields)
+        # Real widget events. An insertion preview must leave the document untouched.
+        from PyQt5.QtCore import Qt, QEvent
+        from PyQt5.QtTest import QTest
+        from PyQt5.QtGui import QMouseEvent
+        from blocks import TOP,PITCH
+        from widgets import brief
+        from PyQt5.QtWidgets import QLabel
+        panel=win.assembly
+        def drag(piece,y,mode='drop',picture=None):
+            board=panel.board
+            app.processEvents()
+            start=piece.rect().center()
+            end=board.mapToGlobal(QPoint(48,y))
+            QTest.mousePress(piece,Qt.LeftButton,pos=start)
+            def send(g):
+                app.sendEvent(piece,QMouseEvent(QEvent.MouseMove,piece.mapFromGlobal(g),g,
+                                                Qt.NoButton,Qt.LeftButton,Qt.NoModifier))
+            send(end)
+            if not panel.dragging:raise AssertionError('drag did not start')
+            if picture:snap(picture)
+            if mode=='cancel':QTest.keyClick(piece,Qt.Key_Escape)
+            if mode=='outside':
+                end=win.canvas.mapToGlobal(win.canvas.rect().center())
+                send(end)
+            QTest.mouseRelease(piece,Qt.LeftButton,pos=piece.mapFromGlobal(end))
+            app.processEvents()
+            if panel.dragging or panel.ghost.isVisible():raise AssertionError('drag did not finish')
+        def names():return [s['module'] for s in win.doc['steps']]
+        def field_tip(obj):
+            win.tips.dismiss()
+            app.sendEvent(obj,QEvent(QEvent.Enter))
+            QTest.qWait(475)
+            return win.tips.tip.isVisible()
+        test('悬停输入框显示色带含义',field_tip(win.fields['-C'].editor) and '颜色' in win.tips.tip.text())
+        snap('hover')
+        app.sendEvent(win.fields['-C'].editor,QEvent(QEvent.Leave))
+        test('指针移走收起说明',not win.tips.tip.isVisible())
+        rev=win.revision
+        drag(win.tiles[0],TOP+PITCH+23,'cancel')
+        drag(win.tiles[1],TOP+20,'outside')
+        test('取消和区外放手不修改工程',rev==win.revision and win.exportbtn.isEnabled() and names()==['grdimage','coast','colorbar'])
+        panel.query.setText('grdcontour');app.processEvents()
+        test('积木库模块检索','grdcontour' in panel.matches and not panel.parts['coast'].isVisible())
+        panel.query.clear();app.processEvents()
+        panel.library.verticalScrollBar().setValue(0)
+        drag(panel.parts['grdcontour'],TOP+PITCH,picture='insertion')
+        settle();snap('connected')
+        test('从库中拖入等值线并自动成图',names()==['grdimage','grdcontour','coast','colorbar'] and png()!=a and
+             win.current()['values']['infile_path']==win.doc['steps'][0]['values']['infile_path'])
+        ident=win.current()['id']
+        win.show_code(True)
+        drag(win.tiles[1],TOP+2*PITCH+28)
+        settle()
+        script=win.editor.toPlainText()
+        test('向下拖动后命令顺序同步',names()[2]=='grdcontour' and win.current()['id']==ident and
+             script.index('gmt coast ')<script.index('gmt grdcontour '))
+        drag(win.tiles[2],TOP+PITCH+20);settle()
+        test('向上拼接且参数未丢失',names()[1]=='grdcontour' and win.current()['values']['-C']=='1000')
+        win.back();settle()
+        test('撤销拖动',names()[2]=='grdcontour')
+        win.forward();settle()
+        test('重做拖动',names()[1]=='grdcontour')
+        win.show_code(False)
+        win.replace_doc(st.new('空白'));app.processEvents()
+        drag(panel.parts['coast'],TOP+18);settle()
+        test('空白拼接区拖入第一块可绘图',names()==['coast'] and bool(png()))
+        win.replace_doc(st.templates()[4]);settle()
+        rev=win.revision
+        drag(win.tiles[0],TOP+PITCH+26)
+        test('采样积木不能移到输入测线之前',win.revision==rev and names()==['project','grdtrack'])
+        win.replace_doc(st.templates()[0]);settle()
+        win.tiles[1].click();test('点击海岸线积木',win.current()['module']=='coast' and '-W' in win.fields)
         win.tiles[0].click();win.show_code(True)
         win.editor.setPlainText(win.editor.toPlainText().replace('-Cgeo','-Cturbo'))
         test('代码草稿禁止导出',win.draft and not win.exportbtn.isEnabled())
         win.apply_code();settle();b=png();snap('code')
-        test('代码调色后同步方块和预览',a!=b and win.fields['-C'].value=='turbo',sha256=b)
+        test('代码调色后同步积木和预览',a!=b and win.fields['-C'].value=='turbo',sha256=b)
         saved=win.archive('色带试验')
         manifest=json.loads((saved/'manifest.json').read_text(encoding='utf8'))
         test('方案保留预览原件和工程',manifest['files']['figure.png']==b and all(hashlib.sha256((saved/k).read_bytes()).hexdigest()==v for k,v in manifest['files'].items()))
@@ -77,15 +148,29 @@ def check(app, Studio):
         test('添加、移位、复制、停用和删除',[s['module'] for s in win.doc['steps']]==['basemap','coast'])
         win.back();test('撤销删除',len(win.tiles)==3 and not win.current()['enabled'])
         win.forward();test('重做删除',len(win.tiles)==2)
-        coverage={}
+        coverage={};hovers=0
         for m in st.MODULES:
             win.doc=st.new('参数检查',st.step(m));win.extra=False;win.build()
             common=list(win.fields);win.toggle_more()
             missing=set('-'+f for f in st.flags(m))-set(win.fields)
             if missing:raise AssertionError((m,missing))
+            for k,f in win.fields.items():
+                name=next(x for x in f.findChildren(QLabel) if x.objectName()!='flag')
+                flag=next(x for x in f.findChildren(QLabel) if x.objectName()=='flag')
+                match=brief(m,k)
+                if '右击' not in match or not f.entry.get('zh') or not f.entry.get('fill'):
+                    raise AssertionError((m,k,match))
+                for obj in (name,flag,f.editor or f.check):
+                    win.tips.dismiss()
+                    app.sendEvent(obj,QEvent(QEvent.Enter))
+                    if not (win.tips.delay.isActive() and win.tips.anchor is f and win.tips.k==k and win.tips.m==m):
+                        raise AssertionError((m,k,'hover'))
+                    app.sendEvent(obj,QEvent(QEvent.Leave))
+                    hovers+=1
             coverage[m]={'common':common,'advanced':list(win.fields)}
             app.processEvents()
         test('逐个创建模块表单与高级选项',len(coverage)==158,modules=len(coverage),fields=sum(len(x['advanced']) for x in coverage.values()))
+        test('参数名、选项字母和输入控件的悬停关联',hovers==7827,targets=hovers)
         st.save_json(out/'fields.json',coverage)
         report['success']=True
     except BaseException:

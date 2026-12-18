@@ -104,6 +104,25 @@ def help_data() -> dict:
                     _HELP["params"][key].update(patch)
             from param_guide import enrich
             enrich(_HELP["params"])
+            for key,e in _HELP['positionals'].items():
+                if e.get('fill')=='点「浏览」选择文件，或从上游节点连线':
+                    e['fill']='点输入框旁的“…”选择文件。若菜单列出前面某块积木的结果，也可直接选用。'
+                if e.get('unset')=='必填，留空时节点无法运行':
+                    e['unset']='缺少这项输入时，模块无法运行。'
+            for key,zh in {
+                'grdimage:infile':'选择要绘制的网格或影像。网格中每个位置的数值按色带着色，光照只改变显示效果。',
+                'grdcontour:infile':'选择用来计算等值线的网格。与底图叠加时，通常选择底图使用的同一份网格。',
+                'meca:table':'每行对应一个震源。先根据数据列选择 -S 格式。示例按经度、纬度、深度、走向、倾角、滑动角、震级排列。',
+                'coupe:table':'每行对应一个震源。按 -S 对应的列顺序准备记录，只有落入剖面范围的事件才会显示。',
+                'grdtrack:infile':'从此网格提取测点处的数值。请核对网格范围和测点的坐标系。',
+                'grdtrack:table':'前两列是测点的横坐标和纵坐标，地理坐标通常按经度、纬度排列。可直接使用测线投影积木的结果。',
+                'plot:table':'前两列为横坐标和纵坐标，地理坐标通常为经度和纬度。画线时按表中记录的先后顺序连接。'
+            }.items():
+                _HELP['positionals'][key]['zh']=zh
+            for key in ('makecpt:table','project:table'):
+                if key in _HELP['positionals']:
+                    _HELP['positionals'][key]['unset']='可选。生成色带或按指定端点和间距生成测线时可以不选文件。'
+
             _HELP["positionals"]["mlconverter:table"].update(zh="GMT/OGR 点文件，每个坐标前给出一条磁性时属性。",fill="从 sample 目录打开 chrons.gmt，# @D 行依次填磁性时、端点、板块、文献、编号、来源。",example="# @DC1n|o|PAC|example|1|synthetic，下一行写 150 20。",required=True,unset="必须指定点文件。",errors="经纬度表本身不含磁性时属性，不能用于换算。")
             _HELP["modules"]["mlconverter"].update(brief="按 GMT 6.7 的磁极性年代表换算年龄（Ma）。使用内置兼容计算，未知年龄记为 NaN。")
         except (OSError, ValueError) as exc:
