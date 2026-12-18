@@ -1,0 +1,54 @@
+{
+  "format": "gmt-studio/1",
+  "name": "西太平洋地形",
+  "steps": [
+    {
+      "id": "0000100001",
+      "module": "grdimage",
+      "enabled": true,
+      "values": {
+        "infile_path": "sample/wpac_120_160_10m.grd",
+        "-R": "120/160/5/33",
+        "-J": "M16c",
+        "-C": "geo",
+        "-I": "+d",
+        "-B": "af"
+      },
+      "more": [],
+      "extra": "",
+      "before": "",
+      "raw": "",
+      "manual": false
+    },
+    {
+      "id": "0000100002",
+      "module": "coast",
+      "enabled": true,
+      "values": {
+        "-W": "0.4p,30/50/64",
+        "-D": "i"
+      },
+      "more": [],
+      "extra": "",
+      "before": "",
+      "raw": "",
+      "manual": false
+    },
+    {
+      "id": "0000100003",
+      "module": "colorbar",
+      "enabled": true,
+      "values": {
+        "-D": "JBC+o0/0.9c+w13c/0.36c+h",
+        "-B": "af+lElevation (m)"
+      },
+      "more": [],
+      "extra": "",
+      "before": "",
+      "raw": "",
+      "manual": false
+    }
+  ],
+  "selected": 0,
+  "dpi": 150
+}

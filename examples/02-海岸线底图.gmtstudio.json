@@ -1,0 +1,27 @@
+{
+  "format": "gmt-studio/1",
+  "name": "海岸线底图",
+  "steps": [
+    {
+      "id": "0000200001",
+      "module": "coast",
+      "enabled": true,
+      "values": {
+        "-R": "105/125/20/35",
+        "-J": "M16c",
+        "-B": "af",
+        "-D": "i",
+        "-W": "0.5p,35/69/82",
+        "-G": "236/231/211",
+        "-S": "192/224/238"
+      },
+      "more": [],
+      "extra": "",
+      "before": "",
+      "raw": "",
+      "manual": false
+    }
+  ],
+  "selected": 0,
+  "dpi": 150
+}

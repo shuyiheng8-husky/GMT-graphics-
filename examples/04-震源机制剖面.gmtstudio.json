@@ -1,0 +1,27 @@
+{
+  "format": "gmt-studio/1",
+  "name": "震源机制剖面",
+  "steps": [
+    {
+      "id": "0000400001",
+      "module": "coupe",
+      "enabled": true,
+      "values": {
+        "table_path": "sample/mechanisms_aki.txt",
+        "-A": "a112.5/30/115.5/30+w30",
+        "-S": "a0.8c+m",
+        "-Q": "",
+        "-J": "X15c/-6c",
+        "-R": "0/290/0/50",
+        "-B": "af"
+      },
+      "more": [],
+      "extra": "",
+      "before": "",
+      "raw": "",
+      "manual": false
+    }
+  ],
+  "selected": 0,
+  "dpi": 150
+}

@@ -1,0 +1,38 @@
+{
+  "format": "gmt-studio/1",
+  "name": "测线采样",
+  "steps": [
+    {
+      "id": "0000500001",
+      "module": "project",
+      "enabled": true,
+      "values": {
+        "-C": "150/20",
+        "-E": "160/25",
+        "-G": "10",
+        "-Q": ""
+      },
+      "more": [],
+      "extra": "",
+      "before": "",
+      "raw": "",
+      "manual": false
+    },
+    {
+      "id": "0000500002",
+      "module": "grdtrack",
+      "enabled": true,
+      "values": {
+        "infile_path": "sample/wpac_120_160_10m.grd",
+        "table_path": "@{0000500001}"
+      },
+      "more": [],
+      "extra": "",
+      "before": "",
+      "raw": "",
+      "manual": false
+    }
+  ],
+  "selected": 0,
+  "dpi": 150
+}

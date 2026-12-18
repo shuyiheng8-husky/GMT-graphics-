@@ -1,0 +1,84 @@
+{
+  "format": "gmt-studio/1",
+  "name": "散点插值与等值线",
+  "steps": [
+    {
+      "id": "0000600001",
+      "module": "blockmedian",
+      "enabled": true,
+      "values": {
+        "table_path": "sample/sample_xyz_wpac.txt",
+        "-R": "148/162/14/26",
+        "-I": "10m"
+      },
+      "more": [],
+      "extra": "",
+      "before": "",
+      "raw": "",
+      "manual": false
+    },
+    {
+      "id": "0000600002",
+      "module": "surface",
+      "enabled": true,
+      "values": {
+        "table_path": "@{0000600001}",
+        "-I": "10m",
+        "-T": "0.35",
+        "-R": "148/162/14/26"
+      },
+      "more": [],
+      "extra": "",
+      "before": "",
+      "raw": "",
+      "manual": false
+    },
+    {
+      "id": "0000600003",
+      "module": "grdimage",
+      "enabled": true,
+      "values": {
+        "infile_path": "@{0000600002}",
+        "-C": "geo",
+        "-J": "M15c",
+        "-B": "af"
+      },
+      "more": [],
+      "extra": "",
+      "before": "",
+      "raw": "",
+      "manual": false
+    },
+    {
+      "id": "0000600004",
+      "module": "grdcontour",
+      "enabled": true,
+      "values": {
+        "infile_path": "@{0000600002}",
+        "-C": "1000",
+        "-W": "0.35p,black"
+      },
+      "more": [],
+      "extra": "",
+      "before": "",
+      "raw": "",
+      "manual": false
+    },
+    {
+      "id": "0000600005",
+      "module": "colorbar",
+      "enabled": true,
+      "values": {
+        "-D": "JBC+o0/0.9c+h",
+        "-B": "af+lm"
+      },
+      "more": [],
+      "extra": "",
+      "before": "",
+      "raw": "",
+      "manual": false
+    }
+  ],
+  "selected": 1,
+  "dpi": 150
+}

@@ -1,0 +1,57 @@
+{
+  "format": "gmt-studio/1",
+  "name": "震源机制与深度",
+  "steps": [
+    {
+      "id": "0000300001",
+      "module": "makecpt",
+      "enabled": true,
+      "values": {
+        "-C": "turbo",
+        "-T": "12/35/9+n"
+      },
+      "more": [],
+      "extra": "",
+      "before": "",
+      "raw": "",
+      "manual": false
+    },
+    {
+      "id": "0000300002",
+      "module": "meca",
+      "enabled": true,
+      "values": {
+        "table_path": "sample/mechanisms_aki.txt",
+        "-S": "a0.92c+m",
+        "-C": "@{0000300001}",
+        "-J": "M16c",
+        "-R": "112.5/115.5/29/31",
+        "-B": "af",
+        "-L": "0.5p,black",
+        "-W": "0.5p,black"
+      },
+      "more": [],
+      "extra": "",
+      "before": "",
+      "raw": "",
+      "manual": false
+    },
+    {
+      "id": "0000300003",
+      "module": "colorbar",
+      "enabled": true,
+      "values": {
+        "-C": "@{0000300001}",
+        "-D": "JBC+o0/0.9c+w13c/0.4c+h",
+        "-B": "af+lDepth (km)"
+      },
+      "more": [],
+      "extra": "",
+      "before": "",
+      "raw": "",
+      "manual": false
+    }
+  ],
+  "selected": 1,
+  "dpi": 150
+}
