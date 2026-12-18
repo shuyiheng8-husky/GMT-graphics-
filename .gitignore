@@ -1,0 +1,10 @@
+/work/
+/gmt/
+/runtime/
+/artifacts/
+__pycache__/
+*.pyc
+gmt.history
+*.exe
+*.log
+.pytest_cache/
