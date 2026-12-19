@@ -28,7 +28,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m pip install PyInstaller PyQt5 Pillow pypdf
+      - run: python -m pip install PyInstaller PyQt5 Pillow pypdf numpy openpyxl defusedxml
       - name: Build and extract verified archive
         run: python packaging/windows.py build
       - name: Run desktop on unpacked EXE

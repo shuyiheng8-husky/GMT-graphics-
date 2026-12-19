@@ -12,7 +12,9 @@ from widgets import (label,btn,box,layout,rule,row,scroll,Field,Canvas,TipContro
                      STYLE,glyph,opt_label,helphtml)
 from studio import ROOT, MODULES,LABELS,sem
 from blocks import Assembly
-APP_VERSION="1.1"
+from import_ui import ImportController
+
+APP_VERSION="1.2"
 def msg(parent,title,body):
     a=QMessageBox(QMessageBox.Information,title,'',parent=parent)
     a.setTextFormat(Qt.PlainText);a.setText(str(body));a.exec_()
@@ -94,7 +96,8 @@ class Studio(QMainWindow):
         self.menuNew.addAction("新建空白工程",lambda:self.use_template(6));self.menuNew.addSeparator()
         for i,d in enumerate(st.templates()[:-1]):self.menuNew.addAction(d["name"],partial(self.use_template,i))
         b=btn("新建 / 示例  ▾",style='nav');b.setMenu(self.menuNew);top.addWidget(b)
-        top.addWidget(btn("打开",self.open_file,"nav"));top.addWidget(btn("保存",self.save,"nav"));top.addStretch()
+        top.addWidget(btn("打开",self.open_file,"nav"));self.importBtn=btn("导入",lambda:self.imports.choose(),"nav","拖入数据、图片或 GMT 脚本   Ctrl+I")
+        top.addWidget(self.importBtn);top.addWidget(btn("保存",self.save,"nav"));top.addStretch()
         self.keepbutton=btn("＋  保留方案",self.keep,"save");top.addWidget(self.keepbutton)
         self.sets=btn("方案库",self.gallery,"nav");top.addWidget(self.sets)
         self.exportbtn=btn("导出图件",self.export,"accent");top.addWidget(self.exportbtn)
@@ -125,6 +128,7 @@ class Studio(QMainWindow):
         toolbar.addSpacing(5);self.runbutton=btn("运行",self.run_now,'accent','Ctrl+Enter 运行当前内容');toolbar.addWidget(self.runbutton)
         self.stopBtn=btn("停止",self.stop);toolbar.addWidget(self.stopBtn)
         rule(rl)
+        self.imports=ImportController(self,rl)
         self.preview=QSplitter(Qt.Vertical);self.preview.setChildrenCollapsible(False);self.preview.setHandleWidth(3);rl.addWidget(self.preview,1)
         view=box();self.preview.addWidget(view);vl=layout(view,True,0,0)
         self.alert=label('','error');self.alert.setWordWrap(True);self.alert.hide();vl.addWidget(self.alert)
@@ -154,7 +158,7 @@ class Studio(QMainWindow):
         self.split.setSizes([446,984]);self.split.setStretchFactor(0,0);self.split.setStretchFactor(1,1)
         self.help=QTextBrowser();self.help.setWindowFlags(Qt.Tool);self.help.setWindowTitle("参数说明  ·  GMT Studio")
         self.help.resize(485,535);self.help.setStyleSheet("padding:16px;color:#203950;background:white;font-size:15px")
-        for seq,fn in [('Ctrl+O',self.open_file),('Ctrl+N',lambda:self.use_template(6)),('Ctrl+S',self.save),('Ctrl+Shift+S',lambda:self.save(True)),
+        for seq,fn in [('Ctrl+O',self.open_file),('Ctrl+I',self.imports.choose),('Ctrl+N',lambda:self.use_template(6)),('Ctrl+S',self.save),('Ctrl+Shift+S',lambda:self.save(True)),
                        ('Ctrl+K',self.choose),('Ctrl+Return',self.run_now),('Ctrl+Enter',self.run_now),('Ctrl+E',self.export),
                        ('Ctrl+Z',self.back),('Ctrl+Y',self.forward),('Ctrl+D',self.duplicate)]:
             sc=QShortcut(QKeySequence(seq),self);sc.activated.connect(fn)
@@ -187,6 +191,10 @@ class Studio(QMainWindow):
         <p>从左侧库把积木拖到右边的拼接区。绿色轮廓指示插入位置，松开即可拼上。单击库里的积木也能追加。按住积木上下拖动可换顺序，拖到上下边缘可以滚动。松在区外或按 Esc 取消，Ctrl+Z 撤销。点击积木调参数，右击或点右侧三点可以复制、停用或移除。</p>
         <p>在参数名、选项字母或输入框上停留，直接看作用和填法。右击或按 F1 看完整示例。点输入框旁的 … 选择文件、前一步结果或预设。选项值只填字母后的部分。取消勾选即可关闭。点“更多参数”按名称或 -T 搜索，区分大小写。</p>
         <p>打开即时预览，停止输入片刻后自动重绘。运行时旧图仅供参考。需要明确确认的操作或外部工程，请先检查参数再点运行。滚轮缩放，按住拖动，双击适应。</p>
+        <h3>拖入数据、脚本或图件　Ctrl+I</h3>
+        <p>直接拖文件到主窗口。表格可以在“数据与列设置”中检查行数、选择列和绘法。地理数据请写 lon、lat 表头。规则 XYZ 直接装网格，散点仅按值着色，选择插值才推算连续值。可同时拖入一张网格和多张点线表。</p>
+        <p>拖入 GMT 脚本时，数据路径相对脚本解析。可将配套文件一起拖入。不会启动 Shell 或执行循环。遇到高级选项先核对代码，再按运行。</p>
+        <p>普通图片只提供估计复绘。点“原图与校准”核对图框、线性坐标和色标，不能从截图唯一恢复原始数据、单位或投影。保留导出目录中的工程和校验清单，可从匹配的图片恢复积木。</p>
         <h3>编辑代码</h3><p>点击右下方“代码预览”，直接编辑 GMT 命令。按 Ctrl+Enter 应用并运行，积木会同步更新。每行一条命令。可以写 &gt; result.txt，不运行管道或其他 Shell 命令。不能无损拆分的命令保留在积木的原始参数框中。</p>
         <h3>保存与导出</h3><p>Ctrl+S 保存工程。Ctrl+Shift+S 另存。选定分辨率并预览后，点“保留方案”。可从方案库勾选多组一起导出。外部输入按路径引用，移动文件后需要重新选择。</p>
         <p>只运行来源可信的工程。batch、movie 等模块会运行脚本，修改数据前请备份。地震示例为合成数据。详细结果见日志。</p>""")
@@ -194,6 +202,7 @@ class Studio(QMainWindow):
     def current(self):
         return self.doc["steps"][self.doc["selected"]] if self.doc['steps'] else None
     def build(self):
+        self.imports.refresh()
         self.tiles=self.assembly.rebuild()
         if self.tiles:QTimer.singleShot(0,self.scroll_current)
         self.render_fields();self.update_actions()
@@ -369,6 +378,8 @@ class Studio(QMainWindow):
             return
         if res:
             self.log.setPlainText('GMT '+res.version+'\n'+res.code()+'\n\n'+'\n'.join(res.messages))
+            if 'inbound' in self.doc:
+                self.log.appendPlainText('\n导入说明\n'+'\n'.join(self.doc['inbound']['notes']))
         if not res or not res.ok:
             problem=w.problem or res.error
             self.warn(('未更新，仍显示上次结果　' if self.result else '运行失败　')+problem)
@@ -468,14 +479,13 @@ class Studio(QMainWindow):
     def use_template(self,i,*args):
         if self.confirm_leave():self.replace_doc(st.templates()[i])
     def open_file(self):
-        p=QFileDialog.getOpenFileName(self,"打开工程或命令文件","","GMT Studio (*.gmtstudio.json *.gmt *.json);;所有文件 (*)")[0]
-        if p:self.load_file(Path(p))
+        self.imports.choose()
     def load_file(self,path,archive=False):
         try:
-            txt=path.read_text(encoding="utf-8-sig")
-            d=st.recompile(st.new(path.stem),txt) if path.suffix=='.gmt' else st.validate(json.loads(txt))
+            if not archive and path.suffix.lower()!='.json':return self.imports.start([path])
+            d=st.read_project(path)
             if not self.confirm_leave():return False
-            self.replace_doc(d,None if archive or path.suffix=='.gmt' else path,not archive)
+            self.replace_doc(d,None if archive else path,not archive)
             return True
         except Exception as e:msg(self,"无法打开工程",e);return False
     def save(self,asnew=False):
@@ -523,6 +533,7 @@ class Studio(QMainWindow):
         self.assembly.cancel();self.tips.dismiss()
         self.closing=True;self.timer.stop();self.codesync.stop()
         if self.worker:self.worker.cancel.set();e.ignore();return
+        if self.imports.reader:e.ignore();return
         self.help.close()
         if self.result:self.result.clean()
         e.accept()

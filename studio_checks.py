@@ -143,6 +143,8 @@ def check(app, Studio):
                     app.sendEvent(obj,QContextMenuEvent(QContextMenuEvent.Mouse,QPoint(3,3)))
                     test('右击节面帮助 '+type(obj).__name__,win.help.isVisible() and '节面' in win.help.toPlainText())
                     win.help.hide()
+        from import_checks import verify
+        verify(win,app,test,settle,snap,png,out)
         win.auto.setChecked(False);win.replace_doc(st.new('空白'))
         win.add('coast');win.add('basemap');win.move_by(-1);win.duplicate();win.toggle();win.delete()
         test('添加、移位、复制、停用和删除',[s['module'] for s in win.doc['steps']]==['basemap','coast'])

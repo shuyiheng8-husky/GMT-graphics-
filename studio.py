@@ -14,9 +14,9 @@ LABELS.update(fzanalyzer="断裂带分析",fzblender="断裂带轨迹融合",pol
 PLOTS = {m for m,v in MODULES.items() if v.get("is_plotting")}|{"inset","subplot","figure"}
 GRIDS = set("grdgradient grdcut grdsample grdclip grdfilter grdfill grdproject grdpaste grdlandmask grdmask surface xyz2grd nearneighbor sphdistance sphinterpolate grdconvert grdredpol segy2grd img2grd".split())
 CPTS = {"makecpt","grd2cpt"}
-SAFE_AUTO = set("basemap coast colorbar grdimage grdview plot plot3d text meca coupe grdcontour grdgradient grdcut grdinfo gmtinfo makecpt grd2cpt grdtrack project blockmean blockmedian blockmode surface xyz2grd nearneighbor contour histogram grd2xyz grdsample grdfilter grdclip gmtselect gmtconvert grdvolume mapproject sample1d filter1d".split())
+SAFE_AUTO = set("image basemap coast colorbar grdimage grdview plot plot3d text meca coupe grdcontour grdgradient grdcut grdinfo gmtinfo makecpt grd2cpt grdtrack project blockmean blockmedian blockmode surface xyz2grd nearneighbor contour histogram grd2xyz grdsample grdfilter grdclip gmtselect gmtconvert grdvolume mapproject sample1d filter1d".split())
 SIDE_EFFECT={"batch","movie","clear","mgd77manage","grdedit","x2sys_init","x2sys_put","gmtset","psconvert","gmtget","docs"}
-COMMON = dict(grdimage="CRJIB",coast="WDSG",basemap="RJB",colorbar="DB",makecpt="CTIZ",grd2cpt="CET",
+COMMON = dict(image="D",grdimage="CRJIB",coast="WDSG",basemap="RJB",colorbar="DB",makecpt="CTIZ",grd2cpt="CET",
               plot="SWG",plot3d="SWGJp",meca="SGLT",coupe="ASGT",grdcontour="CAW",contour="CAW",text="FDG",
               grdview="CQJpI",grdgradient="AN",grdcut="R",grdinfo="CT",gmtinfo="CI",project="CEGQ",
               grdtrack="Z",blockmean="RI",blockmedian="RI",blockmode="RI",surface="RIT",grdsample="RI",
@@ -136,6 +136,12 @@ def validate(doc):
     if not isinstance(doc,dict) or doc.get('format')!='gmt-studio/1' or not isinstance(doc.get('steps'),list):
         raise ValueError("请选择 GMT Studio 保存的工程文件。")
     if not isinstance(doc.get('name'),str) or not isinstance(doc.get('selected'),int) or doc.get('dpi') not in (96,120,150,200,300,600):raise ValueError('工程名称、页码或分辨率不正确。')
+    if 'inbound' in doc:
+        info=doc['inbound']
+        if not isinstance(info,dict) or not all(isinstance(info.get(k),str) for k in ('kind','path','summary')) or not all(
+                isinstance(info.get(k),list) and all(isinstance(v,str) for v in info[k]) for k in ('notes','pipeline','assets')):
+            raise ValueError('数据来源记录不完整。')
+        if info['kind'] in ('image','table') and not isinstance(info.get('options'),dict):raise ValueError('缺少导入设置。')
     seen=set()
     for s in doc['steps']:
         if not isinstance(s,dict) or s['module'] not in MODULES or not re.fullmatch('[a-f0-9]{10}',s['id']) or s['id'] in seen:raise ValueError('工程中的模块编号不合法。')
@@ -143,6 +149,31 @@ def validate(doc):
         if not all(isinstance(s[k],str) for k in ('extra','before','raw')) or not isinstance(s['values'],dict) or not all(isinstance(k,str) and isinstance(v,str) for k,v in s['values'].items()):raise ValueError('工程参数格式不正确。')
         if not all(isinstance(s[k],bool) for k in ('enabled','manual')) or not isinstance(s['more'],list) or any(f not in flags(s['module']) for f in s["more"]):raise ValueError("选项列表不正确。")
     doc['selected']=max(0,min(len(doc['steps'])-1,doc['selected']))
+    return doc
+
+ASSET=re.compile(r'data_([0-9a-f]{24})\.(?:txt|xyz|png|cpt)')
+
+def checked_asset(p):
+    match=ASSET.fullmatch(p.name)
+    if not match or p.is_symlink():raise ValueError('无效的提取数据路径。')
+    with p.open('rb') as f:
+        if not hashlib.file_digest(f,'sha256').hexdigest().startswith(match[1]):
+            raise ValueError('提取数据已被修改，请重新导入。')
+
+def relink(doc,old,new):
+    for step_ in doc['steps']:
+        for k,v in step_['values'].items():
+            if v==old:step_['values'][k]=new
+    assets=doc['inbound']['assets']
+    assets[assets.index(old)]=new
+
+def read_project(path):
+    doc=validate(json.loads(path.read_text(encoding='utf-8-sig')))
+    for name in list(doc.get('inbound',{}).get('assets',[])):
+        if not ASSET.fullmatch(name):continue
+        p=path.absolute().parent/name
+        checked_asset(p)
+        relink(doc,name,str(p))
     return doc
 
 def save_json(path,data):
@@ -157,9 +188,13 @@ def risk(doc):
     for s in doc['steps']:
         if not s['enabled']:continue
         m=s['module']
-        if m not in SAFE_AUTO or s["manual"] or s['before'] or s['extra']:return m
+        if m not in SAFE_AUTO or s["manual"] or s['before']:return m
+        if s['extra']:
+            try:extras=split(s['extra'])
+            except ValueError:return m
+            if m not in PLOTS or not all(t.startswith('-B') for t in extras):return m
         for k,v in s['values'].items():
-            if k.startswith('-') and k[1:] not in COMMON.get(m,'')+'RJB' and not (m in ('meca','coupe') and k in ('-C','-Q','-L','-W','-t')) and not (m in ('colorbar','grdimage') and k=='-C') and k not in ('-t','-X','-Y'):
+            if k.startswith('-') and k[1:] not in COMMON.get(m,'')+'RJB' and not (m in ('meca','coupe') and k in ('-C','-Q','-L','-W','-t')) and not (m in ('plot','colorbar','grdimage') and k=='-C') and k not in ('-t','-X','-Y'):
                 return m
             if k=='-G' and m in GRIDS and (Path(v).name!=v or '/' in v or '\\' in v):return m
             if v.startswith('@') and not v.startswith('@{'):return m
@@ -397,7 +432,7 @@ def recompile(doc,code):
         if not same:out["steps"].append(s)
         n=out['steps'].index(s)+1
         stem=f'{n:02d}_{m}'
-        v={};raw=False;mod=MODULES[m]
+        v={};raw=False;mod=MODULES[m];extra_axes=[]
         pos=[positional_key(p) for p in mod['positionals']]
         known=flags(m)
         if m in ('begin','figure','inset','subplot','gmtmath','grdmath','gmtset','gmtget','nswing'):raw=True
@@ -406,6 +441,8 @@ def recompile(doc,code):
                 k,val=a[:2],a[2:]
                 if m=='grdtrack' and k=='-G' and 'infile_path' not in v:k='infile_path'
                 if k in ('-K','-O') and val:raw=True
+            elif m in PLOTS and a.startswith('-B') and '-B' in v:
+                extra_axes.append(a);continue
             elif pos and not a.startswith('-'):
                 if m=='grdtrack':k='table_path'
                 else:k=pos.pop(0)
@@ -420,7 +457,7 @@ def recompile(doc,code):
         if stdout and stdout!=stem+('.cpt' if m in CPTS else '.txt'):s['stdout']=stdout
         else:s.pop('stdout',None)
         if raw and any(k.startswith("inline:") for k in s["values"].values()):raise ValueError("含粘贴数据的模块请在参数表中修改，或先将表格保存成文件。")
-        s.update(manual=raw,raw=shlex.join(args) if raw else '',values={} if raw else v,before='',extra='',more=[])
+        s.update(manual=raw,raw=shlex.join(args) if raw else '',values={} if raw else v,before='',extra='' if raw else shlex.join(extra_axes),more=[])
         if stdout:links[stdout]=ref(s)
         if m in GRIDS:
             fn=next((a[2:] for a in args if a.startswith('-G')),None)
@@ -437,8 +474,16 @@ def write_set(target,doc,res,caption):
     if target.exists():raise FileExistsError("已有同名方案，请使用其他名称。")
     tmp=target.parent/('.pending_'+uid());tmp.mkdir()
     try:
-        save_json(tmp/"project.gmtstudio.json",doc)
-        (tmp/"commands.gmt").write_text(program(doc)+'\n',encoding="utf8")
+        snapshot=deepcopy(doc)
+        for source in list(dict.fromkeys(doc.get("inbound",{}).get("assets",[]))):
+            p=Path(source)
+            if source not in res.inputs or not ASSET.fullmatch(p.name):continue
+            checked_asset(p)
+            shutil.copy2(p,tmp/p.name)
+            checked_asset(tmp/p.name)
+            relink(snapshot,source,p.name)
+        save_json(tmp/"project.gmtstudio.json",snapshot)
+        (tmp/"commands.gmt").write_text(program(snapshot)+'\n',encoding="utf8")
         (tmp/"run.log").write_text(res.code()+'\n'+'\n'.join(res.messages),encoding="utf8")
         for name,p in res.outputs.items():
             if Path(name).name!=name or (tmp/name).exists() or name=='manifest.json':raise ValueError("结果文件名冲突。")

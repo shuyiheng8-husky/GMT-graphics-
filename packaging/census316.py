@@ -970,7 +970,7 @@ def main(argv: list[str]) -> int:
 
 def _exe_version() -> str:
 
-    ver = "GMT Studio 1.1"
+    ver = "GMT Studio 1.2"
     if getattr(sys, "frozen", False):
         return f"EXE {ver}，GMT {_gmt_version()}，SHA256 {hashlib.sha256(Path(sys.executable).read_bytes()).hexdigest()}，命令构建器测试"
     tag = f"源码 {ver}，GMT {_gmt_version()}"
