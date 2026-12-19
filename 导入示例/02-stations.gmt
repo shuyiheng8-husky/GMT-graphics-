@@ -1,0 +1,5 @@
+﻿gmt begin stations png
+R=110/116/29/34
+gmt coast -R$R -JM15c -Baf -W0.4p -Di -Givory -Sskyblue
+gmt plot stations.txt -Sc0.16c -Gred -W0.2p,black
+gmt end

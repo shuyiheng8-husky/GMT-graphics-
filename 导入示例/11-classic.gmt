@@ -1,0 +1,2 @@
+﻿gmt psbasemap -R110/116/29/34 -JM15c -Baf -K > map.ps
+gmt psxy stations.txt -R -J -Sc0.15c -Gblue -O >> map.ps
